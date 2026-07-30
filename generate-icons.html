@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>生成 PWA 图标</title>
+<style>
+  body { font-family: sans-serif; padding: 2rem; text-align: center; background: #FFF5F5; }
+  .btn { display: inline-block; margin: 1rem; padding: 1rem 2rem; font-size: 1.2rem;
+         background: #FF7B8A; color: #fff; border: none; border-radius: 2rem; cursor: pointer; }
+  .btn:hover { background: #E85D6F; }
+  canvas { display: none; }
+  .preview { display: inline-block; margin: 1rem; text-align: center; }
+  .preview img { border: 2px solid #F5DDE4; border-radius: 1rem; }
+</style>
+</head>
+<body>
+  <h1>🌸 生成 PWA 图标</h1>
+  <p>点击按钮下载图标，放到 <code>icons/</code> 文件夹即可</p>
+
+  <canvas id="c192" width="192" height="192"></canvas>
+  <canvas id="c512" width="512" height="512"></canvas>
+
+  <button class="btn" onclick="downloadIcon(192)">⬇️ 下载 192×192</button>
+  <button class="btn" onclick="downloadIcon(512)">⬇️ 下载 512×512</button>
+
+  <div style="margin-top:2rem">
+    <div class="preview"><p>192×192</p><img id="preview192" alt=""></div>
+    <div class="preview"><p>512×512</p><img id="preview512" alt=""></div>
+  </div>
+
+  <script>
+    function drawIcon(canvas) {
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      const r = w * 0.2;
+
+      // 圆角背景
+      ctx.beginPath();
+      ctx.moveTo(r, 0);
+      ctx.lineTo(w - r, 0);
+      ctx.quadraticCurveTo(w, 0, w, r);
+      ctx.lineTo(w, h - r);
+      ctx.quadraticCurveTo(w, h, w - r, h);
+      ctx.lineTo(r, h);
+      ctx.quadraticCurveTo(0, h, 0, h - r);
+      ctx.lineTo(0, r);
+      ctx.quadraticCurveTo(0, 0, r, 0);
+      ctx.closePath();
+
+      // 粉色渐变背景
+      const grad = ctx.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, '#FFB3BF');
+      grad.addColorStop(0.5, '#FF9AAC');
+      grad.addColorStop(1, '#FF7B8A');
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // 白色十字（药品图标）
+      const cx = w / 2;
+      const cy = h / 2;
+      const armW = w * 0.12;
+      const armH = w * 0.32;
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.shadowColor = 'rgba(0,0,0,0.1)';
+      ctx.shadowBlur = w * 0.03;
+      ctx.fillRect(cx - armW, cy - armH, armW * 2, armH * 2);
+      ctx.fillRect(cx - armH, cy - armW, armH * 2, armW * 2);
+
+      // 小圆点装饰
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.beginPath();
+      ctx.arc(w * 0.25, h * 0.25, w * 0.04, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(w * 0.75, h * 0.75, w * 0.04, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 预绘制
+    drawIcon(document.getElementById('c192'));
+    drawIcon(document.getElementById('c512'));
+
+    document.getElementById('preview192').src = document.getElementById('c192').toDataURL();
+    document.getElementById('preview512').src = document.getElementById('c512').toDataURL();
+
+    function downloadIcon(size) {
+      const canvas = document.getElementById('c' + size);
+      canvas.toBlob(blob => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'icon-' + size + '.png';
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+    }
+  </script>
+</body>
+</html>
