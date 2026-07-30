@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#FF7B8A">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="小药箱">
+  <meta name="description" content="家庭小药箱 - 药品管理、过期提醒、用药记录">
+  <title>🌸 家庭小药箱</title>
+
+  <!-- 样式 -->
+  <link rel="stylesheet" href="css/style.css">
+
+  <!-- Favicon (emoji 兜底) -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💊</text></svg>">
+
+  <!-- PWA Manifest -->
+  <link rel="manifest" href="manifest.json">
+
+  <!-- iOS 图标占位 (用 SVG) -->
+  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect fill='%23FFB3BF' width='512' height='512' rx='100'/><text font-size='350' x='256' y='370' text-anchor='middle'>💊</text></svg>">
+</head>
+<body>
+
+  <!-- ===== 应用外壳 ===== -->
+  <div class="app-shell" id="app-shell">
+
+    <!-- 顶部导航 -->
+    <header class="app-header">
+      <button class="app-header__back u-hidden" id="btn-back" aria-label="返回">←</button>
+      <h1 class="app-header__title" id="header-title">🌸 家庭小药箱</h1>
+      <button class="app-header__action u-hidden" id="btn-header-action" aria-label="操作"></button>
+    </header>
+
+    <!-- 主内容区 -->
+    <main class="app-main" id="view-container">
+      <!-- 页面由 JS 动态渲染 -->
+      <div class="empty-state" style="padding-top: 5rem;">
+        <div class="empty-state__icon">🌸</div>
+        <div class="empty-state__text">加载中...</div>
+      </div>
+    </main>
+
+    <!-- 底部导航 -->
+    <nav class="bottom-nav">
+      <button class="bottom-nav__item bottom-nav__item--active" data-nav="dashboard">
+        <span class="bottom-nav__icon">📊</span>
+        <span class="bottom-nav__label">仪表盘</span>
+      </button>
+      <button class="bottom-nav__item" data-nav="list">
+        <span class="bottom-nav__icon">💊</span>
+        <span class="bottom-nav__label">药品</span>
+      </button>
+      <button class="bottom-nav__item" data-nav="add">
+        <span class="bottom-nav__icon">➕</span>
+        <span class="bottom-nav__label">添加</span>
+      </button>
+      <button class="bottom-nav__item" data-nav="records">
+        <span class="bottom-nav__icon">📋</span>
+        <span class="bottom-nav__label">记录</span>
+      </button>
+      <button class="bottom-nav__item" data-nav="settings">
+        <span class="bottom-nav__icon">⚙️</span>
+        <span class="bottom-nav__label">设置</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ===== JavaScript ===== -->
+  <script src="js/storage.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    // 启动应用
+    document.addEventListener('DOMContentLoaded', () => {
+      initApp();
+
+      // 注册 Service Worker
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js')
+          .then(reg => console.log('✅ SW 注册成功', reg.scope))
+          .catch(err => console.log('SW 注册失败（非致命）:', err));
+      }
+    });
+  </script>
+
+</body>
+</html>
