@@ -126,7 +126,7 @@ function renderPage() {
       result = renderListPage(params);
       break;
     case path === '/add':
-      result = renderFormPage(null);
+      result = renderFormPage(null, params);
       break;
     case path.startsWith('/edit/'):
       result = renderFormPage(path.split('/edit/')[1]);
@@ -281,6 +281,9 @@ function renderDashboard() {
       )
     )
   );
+
+  // 扫码入口
+  container.appendChild(createScanEntry(() => openScanner(handleScanResult)));
 
   // 搜索栏
   container.appendChild(
@@ -522,7 +525,7 @@ function renderListPage(params) {
 //  页面：添加/编辑药品表单
 // ============================================================
 
-function renderFormPage(editId) {
+function renderFormPage(editId, params = {}) {
   const isEdit = !!editId;
   const medicine = isEdit ? getMedicineById(editId) : null;
   if (isEdit && !medicine) {
@@ -530,13 +533,46 @@ function renderFormPage(editId) {
     return { element: el('div', {}, '药品不存在') };
   }
 
+  // 从条码预填
+  const barcode = params.barcode || '';
+  let barcodeInfo = null;
+  if (barcode && !isEdit) {
+    barcodeInfo = lookupBarcode(barcode);
+  }
+
   const container = el('div', {});
 
+  // 扫码预填提示
+  if (barcode && !isEdit) {
+    if (barcodeInfo && barcodeInfo.name) {
+      container.appendChild(
+        el('div', { className: 'scan-entry-card', style: 'background: #E8F5E9; border-color: #81C784;' },
+          el('div', { className: 'scan-entry-card__icon' }, '✅'),
+          el('div', {},
+            el('div', { className: 'scan-entry-card__text', style: 'color: #2E7D32;' }, '条码识别成功'),
+            el('div', { className: 'scan-entry-card__hint' }, '条码 ' + barcode + ' → ' + barcodeInfo.name)
+          )
+        )
+      );
+    } else {
+      container.appendChild(
+        el('div', { className: 'scan-entry-card' },
+          el('div', { className: 'scan-entry-card__icon' }, '📷'),
+          el('div', {},
+            el('div', { className: 'scan-entry-card__text' }, '已扫描条码：' + barcode),
+            el('div', { className: 'scan-entry-card__hint' }, '请在下方手动填写药品信息，条码号已自动填入批号')
+          )
+        )
+      );
+    }
+  }
+
   // 名称
+  const nameDefault = medicine ? medicine.name : (barcodeInfo && barcodeInfo.name ? barcodeInfo.name : '');
   const nameInput = el('input', {
     className: 'form-input', type: 'text',
     placeholder: '例如：阿莫西林胶囊',
-    value: medicine ? medicine.name : ''
+    value: nameDefault
   });
 
   // 分类
@@ -544,6 +580,7 @@ function renderFormPage(editId) {
   getCategoryKeys().forEach(cat => {
     const opt = el('option', { value: cat }, getCategoryIcon(cat) + ' ' + cat);
     if (medicine && medicine.category === cat) opt.selected = true;
+    if (!medicine && barcodeInfo && barcodeInfo.category === cat) opt.selected = true;
     categorySelect.appendChild(opt);
   });
 
@@ -571,10 +608,11 @@ function renderFormPage(editId) {
   });
 
   // 批号
+  const batchDefault = medicine ? (medicine.batch || '') : (barcodeInfo && barcodeInfo.barcode ? barcodeInfo.barcode : (barcode || ''));
   const batchInput = el('input', {
     className: 'form-input', type: 'text',
     placeholder: '药品包装上的批号',
-    value: medicine ? (medicine.batch || '') : ''
+    value: batchDefault
   });
 
   // 存放位置
@@ -1247,6 +1285,178 @@ function isToday(date) {
 }
 
 // ============================================================
+//  扫码器
+// ============================================================
+
+let html5QrCode = null;
+let scannerActive = false;
+let scanCallback = null;
+
+/**
+ * 打开扫码器
+ * @param {function} onResult - 扫码成功回调 (barcode) => void
+ */
+function openScanner(onResult) {
+  scanCallback = onResult;
+  const modal = $('#scanner-modal');
+  const reader = $('#scanner-reader');
+
+  if (!modal || !reader) {
+    showToast('❌ 扫码器不可用', 'error');
+    return;
+  }
+
+  // 检查 html5-qrcode 库是否加载
+  if (typeof Html5Qrcode === 'undefined') {
+    showToast('❌ 扫码库加载失败，请刷新页面', 'error');
+    return;
+  }
+
+  modal.classList.remove('u-hidden');
+  scannerActive = true;
+
+  // 初始化扫码器
+  if (!html5QrCode) {
+    html5QrCode = new Html5Qrcode('scanner-reader');
+  }
+
+  const config = {
+    fps: 10,
+    qrbox: { width: 250, height: 150 },
+    aspectRatio: 1.5,
+    formatsToSupport: [
+      Html5QrcodeSupportedFormats.EAN_13,
+      Html5QrcodeSupportedFormats.EAN_8,
+      Html5QrcodeSupportedFormats.UPC_A,
+      Html5QrcodeSupportedFormats.UPC_E,
+      Html5QrcodeSupportedFormats.CODE_128,
+      Html5QrcodeSupportedFormats.CODE_39,
+      Html5QrcodeSupportedFormats.QR_CODE
+    ]
+  };
+
+  html5QrCode.start(
+    { facingMode: 'environment' },
+    config,
+    (decodedText) => {
+      // 扫码成功
+      if (!scannerActive) return;
+      stopScanner();
+      if (scanCallback) {
+        const barcode = decodedText.trim();
+        scanCallback(barcode);
+        scanCallback = null;
+      }
+    },
+    (errorMessage) => {
+      // 扫描中（每帧都会调用，忽略）
+    }
+  ).catch(err => {
+    console.error('扫码器启动失败:', err);
+    showToast('❌ 无法打开摄像头，请检查权限', 'error');
+    closeScanner();
+  });
+}
+
+/**
+ * 关闭扫码器
+ */
+function closeScanner() {
+  scannerActive = false;
+  const modal = $('#scanner-modal');
+  if (modal) modal.classList.add('u-hidden');
+  stopScanner();
+}
+
+function stopScanner() {
+  if (html5QrCode && html5QrCode.isScanning) {
+    html5QrCode.stop().catch(e => console.log('停止扫码:', e));
+  }
+}
+
+/**
+ * 处理扫码结果
+ */
+async function handleScanResult(barcode) {
+  showToast('🔍 正在查询药品信息...', 'success');
+
+  // 查询条码信息
+  const info = await smartLookupBarcode(barcode);
+
+  if (info && info.name) {
+    // 找到了！自动跳转到添加页并预填
+    showToast('✅ 识别成功：' + info.name, 'success');
+    navigate('/add?barcode=' + encodeURIComponent(barcode));
+  } else {
+    // 没找到，让用户手动输入
+    showToast('📝 请手动填写药品信息', 'success');
+    navigate('/add?barcode=' + encodeURIComponent(barcode));
+  }
+}
+
+/**
+ * 显示手动输入条码弹窗
+ */
+function showManualBarcodeDialog() {
+  const overlay = el('div', { className: 'barcode-manual-dialog' });
+  const input = el('input', {
+    className: 'barcode-manual-dialog__input',
+    type: 'text',
+    inputMode: 'numeric',
+    placeholder: '输入条形码数字',
+    maxLength: '20'
+  });
+
+  const box = el('div', { className: 'barcode-manual-dialog__box' },
+    el('div', { className: 'barcode-manual-dialog__title' }, '📷 手动输入条形码'),
+    el('div', { className: 'u-text-hint u-text-sm' }, '药品包装上的条形码数字（通常13位）'),
+    input,
+    el('div', { className: 'barcode-manual-dialog__actions' },
+      el('button', {
+        className: 'btn btn--ghost',
+        onClick: () => overlay.remove()
+      }, '取消'),
+      el('button', {
+        className: 'btn btn--primary',
+        onClick: () => {
+          const code = input.value.trim();
+          if (!code) {
+            showToast('请输入条形码号', 'error');
+            return;
+          }
+          overlay.remove();
+          closeScanner();
+          handleScanResult(code);
+        }
+      }, '🔍 查询')
+    )
+  );
+
+  overlay.appendChild(box);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+  document.body.appendChild(overlay);
+
+  // 自动聚焦
+  setTimeout(() => input.focus(), 300);
+}
+
+/**
+ * 创建扫码入口按钮（用于仪表盘和添加页）
+ */
+function createScanEntry(onClick) {
+  return el('div', {
+    className: 'scan-entry-card',
+    onClick: onClick
+  },
+    el('div', { className: 'scan-entry-card__icon' }, '📷'),
+    el('div', {},
+      el('div', { className: 'scan-entry-card__text' }, '扫码录入药品'),
+      el('div', { className: 'scan-entry-card__hint' }, '扫描药品包装上的条形码，自动识别药品信息')
+    )
+  );
+}
+
+// ============================================================
 //  初始化
 // ============================================================
 
@@ -1271,6 +1481,23 @@ function initApp() {
 
   // 返回按钮
   $('#btn-back').addEventListener('click', () => history.back());
+
+  // 扫码弹窗关闭按钮
+  $('#btn-scanner-close').addEventListener('click', closeScanner);
+
+  // 手动输入条码按钮
+  $('#btn-scanner-manual').addEventListener('click', () => {
+    showManualBarcodeDialog();
+  });
+
+  // 扫码 FAB 按钮（全局）
+  const scanFab = el('button', {
+    className: 'scan-fab',
+    id: 'scan-fab',
+    title: '扫码录入药品',
+    onClick: () => openScanner(handleScanResult)
+  }, '📷');
+  document.body.appendChild(scanFab);
 
   // 初始渲染
   renderPage();

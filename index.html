@@ -13,6 +13,9 @@
   <!-- 样式 -->
   <link rel="stylesheet" href="css/style.css">
 
+  <!-- 扫码库 -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
   <!-- Favicon (emoji 兜底) -->
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💊</text></svg>">
 
@@ -66,6 +69,21 @@
         <span class="bottom-nav__label">设置</span>
       </button>
     </nav>
+  </div>
+
+  <!-- ===== 扫码弹窗 ===== -->
+  <div id="scanner-modal" class="scanner-modal u-hidden">
+    <div class="scanner-modal__header">
+      <button class="scanner-modal__close" id="btn-scanner-close">✕</button>
+      <span class="scanner-modal__title">📷 扫描药品条形码</span>
+    </div>
+    <div id="scanner-reader" class="scanner-modal__reader"></div>
+    <div class="scanner-modal__hint">对准药品包装上的条形码（69开头）</div>
+    <div class="scanner-modal__manual">
+      <button class="btn btn--outline btn--block" id="btn-scanner-manual">
+        扫不出来？手动输入条形码号
+      </button>
+    </div>
   </div>
 
   <!-- ===== JavaScript ===== -->

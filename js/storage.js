@@ -8,6 +8,7 @@ const STORAGE_KEY = {
   medicines: 'mc_medicines',
   records: 'mc_records',
   settings: 'mc_settings',
+  barcodeCache: 'mc_barcode_cache',
   version: 'mc_version'
 };
 
@@ -559,6 +560,89 @@ function seedDemoData() {
       notes: '有点头痛'
     });
   }
+}
+
+// ============================================================
+//  条码缓存 & 查询
+// ============================================================
+
+/**
+ * 从本地缓存中查找条码对应的药品信息
+ */
+function lookupBarcode(barcode) {
+  const cache = loadJSON(STORAGE_KEY.barcodeCache, {});
+  return cache[barcode] || null;
+}
+
+/**
+ * 保存条码→药品信息映射
+ */
+function saveBarcodeMapping(barcode, data) {
+  const cache = loadJSON(STORAGE_KEY.barcodeCache, {});
+  cache[barcode] = {
+    name: data.name || '',
+    category: data.category || '',
+    specification: data.specification || '',
+    updatedAt: new Date().toISOString()
+  };
+  saveJSON(STORAGE_KEY.barcodeCache, cache);
+}
+
+/**
+ * 尝试从网络查询药品条码
+ * 返回药品信息，或 null
+ */
+async function lookupBarcodeOnline(barcode) {
+  // 校验：中国药品条码通常是 13 位 EAN-13，以 69 开头
+  if (!barcode || barcode.length < 10) return null;
+
+  try {
+    // 尝试阿里云药品条码 API（需要 Key，这里用公开测试端点）
+    // 如果不可用，会快速失败并回退到本地缓存
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+
+    const resp = await fetch(
+      `https://api.allorigins.win/raw?url=${encodeURIComponent('https://api.jisuapi.com/barcode2/query?appkey=YOUR_KEY&barcode=' + barcode)}`,
+      { signal: controller.signal }
+    );
+    clearTimeout(timeout);
+
+    if (resp.ok) {
+      const json = await resp.json();
+      if (json.status === 0 && json.result) {
+        return {
+          name: json.result.name || '',
+          category: json.result.type || '',
+          specification: json.result.spec || ''
+        };
+      }
+    }
+  } catch (e) {
+    // 网络查询失败，静默回退
+    console.log('条码在线查询不可用，使用本地缓存');
+  }
+
+  return null;
+}
+
+/**
+ * 智能查询条码：先查本地缓存，再试在线
+ */
+async function smartLookupBarcode(barcode) {
+  // 1. 先查本地
+  const cached = lookupBarcode(barcode);
+  if (cached) return cached;
+
+  // 2. 再查在线
+  const online = await lookupBarcodeOnline(barcode);
+  if (online) {
+    saveBarcodeMapping(barcode, online);
+    return online;
+  }
+
+  // 3. 都没找到，返回条码号本身
+  return { name: '', category: '', specification: '', barcode };
 }
 
 // 初始化
